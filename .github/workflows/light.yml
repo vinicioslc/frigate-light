@@ -1,0 +1,134 @@
+name: Build frigate-light image
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - dev
+      - master
+    paths-ignore:
+      - "docs/**"
+      - "**.md"
+
+# only run the latest commit to avoid cache overwrites
+concurrency:
+  group: frigate-light-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  PYTHON_VERSION: 3.11
+
+jobs:
+  amd64_build:
+    runs-on: ubuntu-22.04
+    name: AMD64 frigate-light build
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Set up QEMU and Buildx
+        id: setup
+        uses: ./.github/actions/setup
+        with:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push amd64 frigate-light build
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: docker/main/Dockerfile
+          push: true
+          platforms: linux/amd64
+          target: frigate
+          build-args: |
+            LIGHT_MODE=1
+          tags: ${{ steps.setup.outputs.image-name }}-light-amd64
+          cache-from: type=registry,ref=${{ steps.setup.outputs.cache-name }}-light-amd64
+          cache-to: type=registry,ref=${{ steps.setup.outputs.cache-name }}-light-amd64,mode=max
+  smoke_test:
+    runs-on: ubuntu-22.04
+    name: AMD64 frigate-light smoke test
+    permissions:
+      contents: read
+      packages: read
+    needs:
+      - amd64_build
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Set up QEMU and Buildx
+        id: setup
+        uses: ./.github/actions/setup
+        with:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Start container
+        run: |
+          mkdir -p /tmp/frigate-config /tmp/frigate-media
+          printf 'mqtt:\n  enabled: false\ncameras: {}\n' > /tmp/frigate-config/config.yml
+          docker run -d --name frigate --shm-size 256m \
+            -v /tmp/frigate-config:/config \
+            -v /tmp/frigate-media:/media/frigate \
+            --mount type=tmpfs,target=/tmp/cache,tmpfs-size=100000000 \
+            -p 5000:5000 -p 8971:8971 \
+            ${{ steps.setup.outputs.image-name }}-light-amd64
+      - name: Wait for API
+        run: |
+          for i in $(seq 1 60); do
+            curl -fs http://127.0.0.1:5000/api/version && exit 0
+            sleep 5
+          done
+          echo "API never came up"; docker logs frigate; exit 1
+      - name: Assert LIGHT_MODE backend profile is active
+        run: |
+          # LIGHT_MODE is a backend-only tuning profile: it must not change UI
+          # routes or feature availability.
+          docker exec frigate sh -c 'echo "FRIGATE_LIGHT_MODE=$FRIGATE_LIGHT_MODE"' | grep -q 'FRIGATE_LIGHT_MODE=1'
+          # core endpoints still answer
+          curl -fs http://127.0.0.1:5000/api/config > /dev/null
+          curl -fs http://127.0.0.1:5000/api/stats > /dev/null
+          curl -fs http://127.0.0.1:5000/api/version > /dev/null
+  publish:
+    runs-on: ubuntu-22.04
+    name: Publish frigate-light tags
+    needs:
+      - smoke_test
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Log in to the Container registry
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: lowercaseRepo
+        run: echo "lowercase=${GITHUB_REPOSITORY,,}" >> $GITHUB_OUTPUT
+      - id: vars
+        run: |
+          repo="${GITHUB_REPOSITORY,,}"
+          # after the rename to frigate-light the image keeps the repo name;
+          # on the old frigate name it publishes as frigate-light
+          case "${repo##*/}" in
+            *-light) image="$repo" ;;
+            *) image="$repo-light" ;;
+          esac
+          echo "SHORT_SHA=${GITHUB_SHA::7}" >> $GITHUB_OUTPUT
+          echo "LIGHT=ghcr.io/${image}" >> $GITHUB_OUTPUT
+          echo "SOURCE=ghcr.io/${repo}:${GITHUB_SHA::7}-light-amd64" >> $GITHUB_OUTPUT
+      - name: Tag and push frigate-light
+        env:
+          SKOPEO: quay.io/skopeo/stable:v1.24.1-immutable@sha256:81a8d4265c339539cba229459fdc4cb3580e1d2c2cb4285271c75adaa0fcb9b5
+        run: |
+          docker run --rm -v $HOME/.docker/config.json:/config.json ${SKOPEO} copy --authfile /config.json \
+            docker://${{ steps.vars.outputs.SOURCE }} docker://${{ steps.vars.outputs.LIGHT }}:${{ steps.vars.outputs.SHORT_SHA }}
+          docker run --rm -v $HOME/.docker/config.json:/config.json ${SKOPEO} copy --authfile /config.json \
+            docker://${{ steps.vars.outputs.SOURCE }} docker://${{ steps.vars.outputs.LIGHT }}:latest
