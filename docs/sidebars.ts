@@ -6,6 +6,8 @@ const sidebars: SidebarsConfig = {
   docs: {
     Frigate: [
       "frigate/index",
+      "frigate/light_mode",
+      "frigate/light_mode_measurements",
       "frigate/hardware",
       "frigate/planning_setup",
       "frigate/installation",

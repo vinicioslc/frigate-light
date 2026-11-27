@@ -7,8 +7,8 @@ import type * as OpenApiPlugin from "docusaurus-plugin-openapi-docs";
 const STABLE_VERSION = "0.19";
 
 const config: Config = {
-  title: "Frigate",
-  tagline: "NVR With Realtime Object Detection for IP Cameras",
+  title: "frigate-light",
+  tagline: "A lean Frigate for old NVR hardware",
   url: "https://docs.frigate.video",
   baseUrl: "/",
   onBrokenLinks: "throw",
@@ -127,9 +127,9 @@ const config: Config = {
       },
     ],
     navbar: {
-      title: "Frigate",
+      title: "frigate-light",
       logo: {
-        alt: "Frigate",
+        alt: "frigate-light",
         src: "img/branding/logo.svg",
         srcDark: "img/branding/logo-dark.svg",
       },

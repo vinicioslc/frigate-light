@@ -2,6 +2,22 @@
   <img align="center" alt="logo" src="docs/static/img/branding/frigate.png">
 </p>
 
+# frigate-light - a lean Frigate for old NVR hardware
+
+**frigate-light** is a fork of [Frigate](https://github.com/blakeblackshear/frigate) trimmed for old NVR machines: mini-PCs, thin clients and NAS boxes with little RAM and a weak CPU. It keeps the core NVR (detection, recording, review, clips, snapshots, go2rtc, UI, API, MQTT) and removes the post-`0.14` enrichment features that dominate CPU and memory on those boxes.
+
+The lean profile is a single flag, `FRIGATE_LIGHT_MODE=1`, already baked into the published image:
+
+```yaml
+services:
+  frigate:
+    image: ghcr.io/vinicioslc/frigate-light:latest
+```
+
+See [Light mode](./docs/docs/frigate/light_mode.md) for what it disables and [the audit](./docs/docs/frigate/light_mode_audit.md) for the per-feature cost map.
+
+Everything below describes upstream Frigate, which the standard build still is.
+
 # Frigate NVR™ - Realtime Object Detection for IP Cameras
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)

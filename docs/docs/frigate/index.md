@@ -4,6 +4,14 @@ title: Introduction
 slug: /
 ---
 
+:::info frigate-light
+
+This repository is **frigate-light**, a fork trimmed for old NVR hardware. The lean profile is enabled with `FRIGATE_LIGHT_MODE=1` and is already the default in the `frigate-light` image. See [Light mode](./light_mode.md) for what it disables and [the audit](./light_mode_audit.md) for the per-feature cost map.
+
+Everything else on this site documents Frigate itself.
+
+:::
+
 A complete and local NVR designed for Home Assistant with AI object detection. Uses OpenCV and Tensorflow to perform realtime object detection locally for IP cameras.
 
 Use of a [Recommended Detector](/frigate/hardware#detectors) is optional, but strongly recommended. CPU detection should only be used for testing purposes.
