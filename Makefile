@@ -21,6 +21,12 @@ local: version
 		--tag frigate:latest \
 		--load
 
+local-light: version
+	docker buildx build --target=frigate --file docker/main/Dockerfile . \
+		--build-arg LIGHT_MODE=1 \
+		--tag frigate-light:latest \
+		--load
+
 debug: version
 	docker buildx build --target=frigate --file docker/main/Dockerfile . \
 	    --build-arg DEBUG=true \
@@ -58,4 +64,4 @@ run_tests: local
 	docker run --rm --workdir=/opt/frigate --entrypoint= frigate:latest \
 		python3 -u -m mypy --config-file frigate/mypy.ini frigate
 
-.PHONY: run_tests
+.PHONY: run_tests local-light

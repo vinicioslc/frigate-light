@@ -1,0 +1,15 @@
+# Shell scripts and s6-overlay files must keep LF for Linux containers
+docker/**/*.sh text eol=lf
+docker/**/run text eol=lf
+docker/**/finish text eol=lf
+docker/**/up text eol=lf
+docker/**/down text eol=lf
+docker/**/type text eol=lf
+docker/**/producer-for text eol=lf
+docker/**/consumer-for text eol=lf
+docker/**/pipeline-name text eol=lf
+docker/**/timeout-kill text eol=lf
+docker/**/data/check text eol=lf
+docker/main/rootfs/usr/local/bin/* text eol=lf
+docker/main/rootfs/usr/local/go2rtc/*.py text eol=lf
+docker/main/rootfs/usr/local/nginx/*.py text eol=lf

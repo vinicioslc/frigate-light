@@ -106,6 +106,19 @@ ANALYTICS_URL = os.environ.get(
     "FRIGATE_ANALYTICS_URL", "https://analytics.frigate.video/report"
 )
 LIBAVFORMAT_VERSION_MAJOR = int(os.environ.get("LIBAVFORMAT_VERSION_MAJOR", "59"))
+
+# Lightweight backend profile for old NVR hardware (small mini-PCs, thin clients,
+# NAS boxes). It only changes what the backend starts and how big its caches and
+# thread pools are; it never changes configuration, the UI or available features.
+# Anything a config asks for still works, it just does not pay for idle services.
+LIGHT_MODE = os.environ.get("FRIGATE_LIGHT_MODE", "").lower() in ("1", "true", "yes")
+
+# SQLite page cache per connection. The upstream 512MB cap is the largest
+# addressable chunk of RSS on a small box, and every process that opens the
+# database pays it.
+DB_CACHE_SIZE_KB = 512 * 1000
+LIGHT_MODE_DB_CACHE_SIZE_KB = 8 * 1000
+
 FFMPEG_HWACCEL_NVIDIA = "preset-nvidia"
 FFMPEG_HWACCEL_VAAPI = "preset-vaapi"
 FFMPEG_HWACCEL_VULKAN = "preset-vulkan"

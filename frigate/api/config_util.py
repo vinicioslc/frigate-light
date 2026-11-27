@@ -47,6 +47,11 @@ def swap_runtime_config(app: FastAPI, config: FrigateConfig) -> None:
     if app.config_holder is not None:
         app.config_holder.set(config)
 
+    for hook in ("start_embeddings_if_needed", "start_audio_if_needed"):
+        callback = getattr(app, hook, None)
+        if callback is not None:
+            callback()
+
     app.genai_manager.update_config(config)
 
     if app.profile_manager is not None:

@@ -15,7 +15,7 @@ services:
       # Use target devcontainer-trt for TensorRT dev
       target: devcontainer
       cache_from:
-        - ghcr.io/blakeblackshear/frigate:cache-amd64
+        - ghcr.io/vinicioslc/frigate-light:cache-amd64
     ## Uncomment this block for nvidia gpu support
     # deploy:
     #       resources:
@@ -26,6 +26,8 @@ services:
     #                     capabilities: [gpu]
     environment:
       YOLO_MODELS: ""
+      # Backend-only light profile for low-RAM devices (no UI/feature behavior changes).
+      FRIGATE_LIGHT_MODE: "${FRIGATE_LIGHT_MODE:-0}"
     # devices:
       # - /dev/bus/usb:/dev/bus/usb # Uncomment for Google Coral USB
       # - /dev/dri:/dev/dri # for intel hwaccel, needs to be updated for your hardware

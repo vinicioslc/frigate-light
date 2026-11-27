@@ -1,6 +1,7 @@
 import asyncio
 import logging
 import re
+from collections.abc import Callable
 from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI, Request
@@ -82,6 +83,8 @@ def create_fastapi_app(
     enforce_default_admin: bool = True,
     config_holder: ConfigHolder | None = None,
     notice_registry: NoticeRegistry | None = None,
+    start_embeddings_if_needed: Callable[[], None] | None = None,
+    start_audio_if_needed: Callable[[], None] | None = None,
 ):
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -179,6 +182,10 @@ def create_fastapi_app(
     app.dispatcher = dispatcher
     app.profile_manager = profile_manager
     app.config_holder = config_holder
+    # LIGHT_MODE keeps the embeddings process stopped until a live config
+    # needs enrichment; the API config swap calls this to start it on demand
+    app.start_embeddings_if_needed = start_embeddings_if_needed
+    app.start_audio_if_needed = start_audio_if_needed
 
     if frigate_config.auth.enabled:
         secret = get_jwt_secret()

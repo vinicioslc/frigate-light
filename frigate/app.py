@@ -37,8 +37,11 @@ from frigate.const import (
     CACHE_DIR,
     CLIPS_DIR,
     CONFIG_DIR,
+    DB_CACHE_SIZE_KB,
     EXPORT_DIR,
     FACE_DIR,
+    LIGHT_MODE,
+    LIGHT_MODE_DB_CACHE_SIZE_KB,
     MODEL_CACHE_DIR,
     RECORD_DIR,
     THUMB_DIR,
@@ -265,7 +268,22 @@ class FrigateApp:
         logger.info(f"Review process started: {review_segment_process.pid}")
 
     def init_embeddings_manager(self) -> None:
-        # always start the embeddings process
+        # The embeddings process carries the enrichment stack: face, LPR, bird
+        # and custom classifiers plus the vector index. Upstream starts it
+        # unconditionally, so a box that configured none of those features
+        # still pays for the process and its model runners. LIGHT_MODE skips
+        # that idle process; if a live config later needs it, the API config
+        # swap starts it on demand. UI and feature behavior are unchanged.
+        if LIGHT_MODE and not self._uses_enrichment():
+            logger.info(
+                "LIGHT_MODE: no enrichment configured, embeddings process not started"
+            )
+            self.embedding_process = None
+            return
+
+        self._start_embeddings_process()
+
+    def _start_embeddings_process(self) -> None:
         embedding_process = EmbeddingProcess(
             self.config, self.embeddings_metrics, self.stop_event
         )
@@ -274,21 +292,92 @@ class FrigateApp:
         self.processes["embeddings"] = embedding_process.pid or 0
         logger.info(f"Embedding process started: {embedding_process.pid}")
 
+    def start_embeddings_if_needed(self) -> None:
+        """Start the embeddings process when a config change needs enrichment.
+
+        LIGHT_MODE leaves the process stopped while nothing uses enrichment.
+        Those features are restart-flagged in the settings UI, but config can
+        also arrive through the API, so start it as soon as the live config
+        needs it instead of waiting for a restart.
+        """
+        if not LIGHT_MODE:
+            return
+
+        if self.embedding_process is not None and self.embedding_process.is_alive():
+            return
+
+        if not self._uses_enrichment():
+            return
+
+        logger.info("LIGHT_MODE: config now uses enrichment, starting embeddings")
+        self._start_embeddings_process()
+
+        watchdog = getattr(self, "frigate_watchdog", None)
+        if watchdog is not None:
+
+            def on_restart(proc: FrigateProcess) -> None:
+                self.embedding_process = proc
+                self.processes["embeddings"] = proc.pid or 0
+
+            watchdog.register(
+                "embeddings",
+                self.embedding_process,
+                lambda: EmbeddingProcess(
+                    self.config, self.embeddings_metrics, self.stop_event
+                ),
+                on_restart,
+            )
+
+    def _uses_enrichment(self) -> bool:
+        """True when the current config needs the embeddings process."""
+        config = self.config
+
+        if (
+            config.semantic_search.enabled
+            or config.face_recognition.enabled
+            or config.lpr.enabled
+            or config.audio_transcription.enabled
+            or config.classification.bird.enabled
+            or any(cfg.enabled for cfg in config.classification.custom.values())
+        ):
+            return True
+
+        for camera in config.cameras.values():
+            if not camera.enabled_in_config:
+                continue
+
+            if (
+                camera.face_recognition.enabled
+                or camera.lpr.enabled
+                or camera.audio_transcription.enabled
+                or camera.semantic_search.triggers
+                or camera.review.genai.enabled
+                or camera.objects.genai.enabled
+            ):
+                return True
+
+        return False
+
     def bind_database(self) -> None:
         """Bind db to the main process."""
         # NOTE: all db accessing processes need to be created before the db can be bound to the main process
+        db_pragmas = {
+            "auto_vacuum": "FULL",  # Does not defragment database
+            # LIGHT_MODE shrinks the per-connection page cache; every process
+            # that opens the database pays this cap.
+            "cache_size": -(
+                LIGHT_MODE_DB_CACHE_SIZE_KB if LIGHT_MODE else DB_CACHE_SIZE_KB
+            ),
+            "synchronous": "NORMAL",  # Safe when using WAL https://www.sqlite.org/pragma.html#pragma_synchronous
+        }
+        db_timeout = max(
+            60,
+            10 * len([c for c in self.config.cameras.values() if c.enabled_in_config]),
+        )
         self.db = SqliteVecQueueDatabase(
             self.config.database.path,
-            pragmas={
-                "auto_vacuum": "FULL",  # Does not defragment database
-                "cache_size": -512 * 1000,  # 512MB of cache,
-                "synchronous": "NORMAL",  # Safe when using WAL https://www.sqlite.org/pragma.html#pragma_synchronous
-            },
-            timeout=max(
-                60,
-                10
-                * len([c for c in self.config.cameras.values() if c.enabled_in_config]),
-            ),
+            pragmas=db_pragmas,
+            timeout=db_timeout,
             load_vec_extension=True,
         )
         models = [
@@ -471,11 +560,61 @@ class FrigateApp:
         self.camera_maintainer.start()
 
     def start_audio_processor(self) -> None:
+        # Upstream starts the audio detector unconditionally. On a box where no
+        # camera enables audio it is pure overhead, and 0.14.1 only started it
+        # for cameras that asked for audio. LIGHT_MODE mirrors that: skip it
+        # while unused, start it on demand if a config swap enables audio.
+        if LIGHT_MODE and not self._uses_audio():
+            logger.info("LIGHT_MODE: no camera has audio enabled, audio process not started")
+            self.audio_process = None
+            return
+
+        self._start_audio_process()
+
+    def _start_audio_process(self) -> None:
         self.audio_process = AudioProcessor(
             self.config, self.camera_metrics, self.embeddings_metrics, self.stop_event
         )
         self.audio_process.start()
         self.processes["audio_detector"] = self.audio_process.pid or 0
+
+    def start_audio_if_needed(self) -> None:
+        if not LIGHT_MODE:
+            return
+
+        if self.audio_process is not None and self.audio_process.is_alive():
+            return
+
+        if not self._uses_audio():
+            return
+
+        logger.info("LIGHT_MODE: config now enables audio, starting audio process")
+        self._start_audio_process()
+
+        watchdog = getattr(self, "frigate_watchdog", None)
+        if watchdog is not None:
+
+            def on_restart(proc: FrigateProcess) -> None:
+                self.audio_process = proc
+                self.processes["audio_detector"] = proc.pid or 0
+
+            watchdog.register(
+                "audio_detector",
+                self.audio_process,
+                lambda: AudioProcessor(
+                    self.config,
+                    self.camera_metrics,
+                    self.embeddings_metrics,
+                    self.stop_event,
+                ),
+                on_restart,
+            )
+
+    def _uses_audio(self) -> bool:
+        return any(
+            camera.enabled_in_config and camera.audio.enabled
+            for camera in self.config.cameras.values()
+        )
 
     def start_timeline_processor(self) -> None:
         self.timeline_processor = TimelineProcessor(
@@ -731,6 +870,8 @@ class FrigateApp:
                     self.profile_manager,
                     config_holder=self.config_holder,
                     notice_registry=self.notice_registry,
+                    start_embeddings_if_needed=self.start_embeddings_if_needed,
+                    start_audio_if_needed=self.start_audio_if_needed,
                 ),
                 host="127.0.0.1",
                 port=5001,
