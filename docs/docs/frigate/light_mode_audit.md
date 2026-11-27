@@ -24,7 +24,10 @@ This table is an audit of post-0.14.1 cost centers. It does **not** mean LIGHT_M
 | sqlite-vec extension | `frigate/app.py` DB bind, `frigate/embeddings/maintainer.py` | Native `vec0` loaded in DB connections | **Unchanged** |
 | Semantic search / face / LPR / bird / custom classification / audio transcription | config + data_processing/embeddings | Model memory, inference CPU, extra processes/threads depending on feature | **Unchanged** (config-driven) |
 | GenAI descriptions/triggers/chat | `frigate/api/fastapi_app.py`, data_processing/jobs | LLM/VLM clients, prompt/frame work | **Unchanged** (config-driven) |
-| Analytics/notices/profile manager/debug replay/webpush/birdseye/previews/ONVIF autotracking | various | Extra threads/processes/encoders/routes depending on feature | **Unchanged** (UI/feature behavior preserved) |
+| Analytics reporter | `frigate/app.py` `start_analytics_reporter` | Daemon thread plus daily network report | **Skipped** (no UI surface) |
+| Hardware stats poller | `frigate/stats/hardware.py` `HardwareStats` | `ThreadPoolExecutor(max_workers=8)` polling GPUs every tick | **Shrunk** to 1 worker in LIGHT_MODE |
+| Stats history buffer | `frigate/stats/emitter.py` `MAX_STATS_POINTS` | 80 in-memory snapshots kept per tick | **Shrunk** to 20 samples in LIGHT_MODE |
+| Notices/profile manager/debug replay/webpush/birdseye/previews/ONVIF autotracking | various | Extra threads/processes/encoders/routes depending on feature | **Unchanged** (UI/feature behavior preserved) |
 | SQLite page cache | `frigate/app.py`, `frigate/record/record.py`, `frigate/embeddings/maintainer.py` | `cache_size` cap per connection inflates RSS under load | **Tuned in LIGHT_MODE**: main/record DB cache reduced to 8 MB; embeddings maintainer connection still upstream-sized unless separately tuned with care |
 
 ## Memory knobs that dominate RSS (independent of features)
@@ -43,5 +46,8 @@ These exist in both versions but are the biggest lever on old hardware:
 - `frigate/app.py` `init_embeddings_manager()`: skips the embeddings process when the config enables no enrichment; `start_embeddings_if_needed()` starts it on a config swap that needs it.
 - `frigate/app.py` `bind_database()`: uses `LIGHT_MODE_DB_CACHE_SIZE_KB` instead of `DB_CACHE_SIZE_KB` for SQLite `cache_size`.
 - `frigate/record/record.py`: uses `LIGHT_MODE_DB_CACHE_SIZE_KB` for the recording process DB connection.
+- `frigate/app.py` `start_analytics_reporter()`: skips the usage-report thread.
+- `frigate/stats/hardware.py`: one polling worker instead of eight.
+- `frigate/stats/emitter.py`: 20 stats samples instead of 80.
 
 No config flags are forced off, no routes are removed/guarded, and no UI features are hidden by LIGHT_MODE.

@@ -34,6 +34,8 @@ Light mode is intentionally **backend-only**: it does not hide pages, disable AP
 Current backend-only tunings:
 
 - **Idle embeddings process skipped**: when the config enables no enrichment (semantic search, face recognition, LPR, bird/custom classification, audio transcription, GenAI descriptions/triggers), the extra embeddings process is not started. Upstream always starts it, so an unconfigured box pays for a whole Python process and its model runners. If a live config later enables one of those features, the process starts on demand at the config swap; boot-time configuration starts it exactly as upstream does.
+- **Analytics reporter not started**: the daily usage-report thread has no UI surface and stays off in LIGHT_MODE.
+- **Smaller stats buffers**: hardware polling uses one worker thread instead of eight, and the in-memory stats history keeps 20 samples instead of 80.
 - **SQLite page cache** is reduced in LIGHT_MODE (`8 MB` vs `512 MB` per connection) for the main and recording DB connections. Every process that opens the database pays this cap, so this is a large fixed-RSS lever on small boxes.
 - **Light-mode build flag** is baked into the `frigate-light` image (`FRIGATE_LIGHT_MODE=1`) so the same runtime profile can be selected consistently in local builds and CI.
 

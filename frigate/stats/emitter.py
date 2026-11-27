@@ -10,7 +10,7 @@ from typing import Any
 
 from frigate.comms.inter_process import InterProcessRequestor
 from frigate.config import FrigateConfig
-from frigate.const import FREQUENCY_STATS_POINTS, REPLAY_CAMERA_PREFIX
+from frigate.const import FREQUENCY_STATS_POINTS, LIGHT_MODE, REPLAY_CAMERA_PREFIX
 from frigate.notices import flush_notices, raise_notice, resolve_kind, resolve_notice
 from frigate.stats.hardware import HardwareStats
 from frigate.stats.prometheus import update_metrics
@@ -21,7 +21,7 @@ from frigate.version import VERSION
 logger = logging.getLogger(__name__)
 
 
-MAX_STATS_POINTS = 80
+MAX_STATS_POINTS = 20 if LIGHT_MODE else 80
 
 # how often to ask GitHub for the latest release
 VERSION_REFRESH_S = 24 * 60 * 60

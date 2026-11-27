@@ -16,7 +16,7 @@ from frigate.config.camera.updater import (
     CameraConfigUpdateSubscriber,
 )
 from frigate.config.classification import SemanticSearchModelEnum
-from frigate.const import FFMPEG_HWACCEL_AMF, FFMPEG_HWACCEL_VULKAN
+from frigate.const import FFMPEG_HWACCEL_AMF, FFMPEG_HWACCEL_VULKAN, LIGHT_MODE
 from frigate.detectors.hardware import DEV_ROOT, hardware_prober
 from frigate.util.services import (
     get_amd_gpu_stats,
@@ -240,7 +240,11 @@ class HardwareStats:
         self._monitored: dict[str, Callable[[], HardwarePollResult]] = {}
         self._errors: dict[str, float] = {}
         self._executor = ThreadPoolExecutor(
-            max_workers=8, thread_name_prefix="hw_stats"
+            # LIGHT_MODE polls hardware with one thread instead of eight; the
+            # pollers are I/O bound and run once per stats tick, so the extra
+            # threads only add scheduler and stack overhead on small boxes.
+            max_workers=1 if LIGHT_MODE else 8,
+            thread_name_prefix="hw_stats",
         )
         self._config_subscriber = CameraConfigUpdateSubscriber(
             config,

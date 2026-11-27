@@ -658,6 +658,14 @@ class FrigateApp:
         self.stats_emitter.start()
 
     def start_analytics_reporter(self) -> None:
+        # The reporter is a daemon thread that batches a usage report and posts
+        # it daily. It has no UI surface, so LIGHT_MODE leaves it off on boxes
+        # that are already CPU starved.
+        if LIGHT_MODE:
+            logger.info("LIGHT_MODE: analytics reporter not started")
+            self.analytics_reporter = None
+            return
+
         self.analytics_reporter = AnalyticsReporter(
             self.config_holder,
             self.stats_emitter,

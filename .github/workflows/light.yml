@@ -95,11 +95,35 @@ jobs:
           curl -fs http://127.0.0.1:5000/api/config > /dev/null
           curl -fs http://127.0.0.1:5000/api/stats > /dev/null
           curl -fs http://127.0.0.1:5000/api/version > /dev/null
+          # backend-only cuts are observable in the log
+          docker logs frigate 2>&1 | grep -q "LIGHT_MODE: no enrichment configured, embeddings process not started"
+          docker logs frigate 2>&1 | grep -q "LIGHT_MODE: no camera has audio enabled, audio process not started"
+          docker logs frigate 2>&1 | grep -q "LIGHT_MODE: analytics reporter not started"
+  docs_build:
+    runs-on: ubuntu-22.04
+    name: Docs build
+    permissions:
+      contents: read
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Build docs
+        working-directory: docs
+        run: |
+          npm ci
+          npm run build
   publish:
     runs-on: ubuntu-22.04
     name: Publish frigate-light tags
     needs:
       - smoke_test
+      - docs_build
     permissions:
       contents: read
       packages: write

@@ -28,7 +28,7 @@ Host: Docker Desktop, Linux amd64, 11.7 GiB allocated.
 
 | Image | Version | Working set | Idle CPU | Processes | Embeddings proc |
 | --- | --- | --- | --- | --- | --- |
-| `frigate-light` (LIGHT_MODE=1) | 0.19.0-8eaae4b51 | **545.6 MiB** (2/2 runs) | 1.18-1.29% | 42 | no |
+| `frigate-light` (LIGHT_MODE=1) | 0.19.0 | **545.6-545.9 MiB** (3/3 runs) | 1.18-2.11% | 42 | no |
 | `frigate-dev` (current tree, LIGHT_MODE=0) | 0.19.0-8eaae4b51 | 652.6-702.8 MiB | ~4.2% | 44 | yes |
 | `ghcr.io/blakeblackshear/frigate:stable` | 0.18.3-a19e23a | 724.6 MiB | 1.97% | 44 | yes |
 | `ghcr.io/blakeblackshear/frigate:0.14.1` | 0.14.1-f4f3cfa | 306.5 MiB | 1.39% | 45 | no |
@@ -52,5 +52,7 @@ Peak per-process RSS, empty config (light vs current dev):
 - **Against the current build**: light uses ~17-22% less memory (545.6 vs 652.6-702.8 MiB) and roughly a third of the idle CPU, by not starting the embeddings process and the audio manager process when no feature needs them, plus the smaller SQLite page cache. Both processes start on demand if a config enables their features.
 - **Against upstream stable (0.18.3)**: light uses ~25% less memory.
 - **Against 0.14.1**: light is still ~1.8x heavier. The gap is not the enrichment stack anymore; it is the set of processes upstream added to the core between 0.14.1 and 0.19 (separate output, review, recording, audio manager and detector processes, each with its own Python runtime and model imports). Reaching 0.14.1's footprint would require removing those core processes, which changes recording/review/output behavior and is outside a backend-only profile.
+
+Additional backend-only cuts in light mode (analytics reporter thread off, one hardware polling worker instead of eight, 20 stats samples instead of 80) keep the same working set; their effect is thread count and short-lived allocations, not resident memory.
 
 Idle CPU is noisy at this scale: repeated runs of the same image differ by a few tenths of a percent, so treat CPU as "light is at or below 0.14.1 and well below the current build", not as a precise ratio.
